@@ -84,7 +84,7 @@ struct StatusBarPopupView: View {
                         )
                         .onTapGesture {
                             store.markRead(message)
-                            if let click = message.click, let url = URL(string: click) {
+                            if let click = message.click, let url = URL(string: click), url.isSafeToOpen {
                                 NSWorkspace.shared.open(url)
                             }
                         }
@@ -209,6 +209,7 @@ private struct MessageCard: View {
     let subscription: Subscription?
     let onClose: () -> Void
 
+    @EnvironmentObject private var store: Store
     @State private var hovering = false
 
     var body: some View {
@@ -261,7 +262,7 @@ private struct MessageCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let attachment = message.attachment {
-                    AttachmentView(attachment: attachment, token: subscription?.token, maxImageHeight: 140)
+                    AttachmentView(attachment: attachment, token: attachment.fileURL.flatMap { subscription?.token(for: $0, default: store.defaultServer) }, maxImageHeight: 140)
                         .padding(.top, 2)
                 }
             }

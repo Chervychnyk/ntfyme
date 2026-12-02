@@ -101,7 +101,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let userInfo = response.notification.request.content.userInfo
-        if let click = userInfo["click"] as? String, let url = URL(string: click) {
+        if let click = userInfo["click"] as? String, let url = URL(string: click), url.isSafeToOpen {
             Task { @MainActor in NSWorkspace.shared.open(url) }
         }
         completionHandler()

@@ -129,7 +129,7 @@ struct AuthAsyncImage<Content: View>: View {
 enum Attachments {
     @MainActor
     static func open(_ attachment: NtfyAttachment, token: String?) {
-        guard let url = attachment.fileURL else { return }
+        guard let url = attachment.fileURL, url.isSafeToOpen else { return }
 
         // No token → no auth needed → let the system handler take it.
         guard let token, !token.isEmpty else {
@@ -152,7 +152,7 @@ enum Attachments {
                 let dir = FileManager.default.temporaryDirectory
                     .appendingPathComponent("ntfyme-attachments", isDirectory: true)
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                let dest = dir.appendingPathComponent(attachment.name.isEmpty ? "attachment" : attachment.name)
+                let dest = dir.appendingPathComponent(attachment.safeFileName)
                 try data.write(to: dest, options: .atomic)
                 await MainActor.run { NSWorkspace.shared.open(dest) }
             } catch {

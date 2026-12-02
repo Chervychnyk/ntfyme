@@ -26,6 +26,26 @@ struct Subscription: Identifiable, Codable, Hashable, Sendable {
         if let displayName, !displayName.isEmpty { return displayName }
         return topic
     }
+
+    // URLs in messages are sender-controlled, so the token only goes to
+    // this subscription's own server (same scheme, host and port).
+    func token(for url: URL, default defaultServer: String) -> String? {
+        guard let token, !token.isEmpty,
+              let server = URL(string: effectiveServer(default: defaultServer)),
+              url.scheme?.lowercased() == server.scheme?.lowercased(),
+              url.host?.lowercased() == server.host?.lowercased(),
+              url.port == server.port
+        else { return nil }
+        return token
+    }
+}
+
+extension URL {
+    // Links in messages come from whoever can publish to the topic;
+    // never hand file:// or other apps' custom schemes to NSWorkspace.
+    var isSafeToOpen: Bool {
+        ["http", "https", "mailto"].contains(scheme?.lowercased() ?? "")
+    }
 }
 
 struct NtfyAttachment: Codable, Hashable, Sendable {
@@ -40,6 +60,13 @@ struct NtfyAttachment: Codable, Hashable, Sendable {
     var sizeText: String? {
         guard let size, size > 0 else { return nil }
         return ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
+    }
+
+    // The name is sender-controlled: strip any path so "../x" can't
+    // escape the download folder.
+    var safeFileName: String {
+        let last = (name as NSString).lastPathComponent
+        return ["", ".", "..", "/"].contains(last) ? "attachment" : last
     }
 }
 
@@ -128,7 +155,7 @@ struct NtfyMessage: Identifiable, Codable, Hashable, Sendable {
         let range = NSRange(location: 0, length: (body as NSString).length)
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             detector.enumerateMatches(in: body, range: range) { match, _, _ in
-                guard let match, let url = match.url else { return }
+                guard let match, let url = match.url, url.isSafeToOpen else { return }
                 mutable.addAttribute(.link, value: url, range: match.range)
             }
         }

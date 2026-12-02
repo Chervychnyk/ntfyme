@@ -85,7 +85,7 @@ struct HistoryView: View {
                     )
                     .onTapGesture {
                         store.markRead(message)
-                        if let click = message.click, let url = URL(string: click) {
+                        if let click = message.click, let url = URL(string: click), url.isSafeToOpen {
                             NSWorkspace.shared.open(url)
                         }
                     }
@@ -109,6 +109,8 @@ private struct HistoryRow: View {
     let message: NtfyMessage
     let subscription: Subscription?
     let topicLabel: String
+
+    @EnvironmentObject private var store: Store
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -146,7 +148,7 @@ private struct HistoryRow: View {
                         .multilineTextAlignment(.leading)
                 }
                 if let attachment = message.attachment {
-                    AttachmentView(attachment: attachment, token: subscription?.token, maxImageHeight: 180)
+                    AttachmentView(attachment: attachment, token: attachment.fileURL.flatMap { subscription?.token(for: $0, default: store.defaultServer) }, maxImageHeight: 180)
                         .padding(.top, 2)
                 }
                 HStack(spacing: 6) {
