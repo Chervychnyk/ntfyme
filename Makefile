@@ -15,9 +15,11 @@ build:
 test:
 	Tests/run.sh
 
-# Release build, ad-hoc signed with the app's entitlements (sandbox, network).
+# Release build, universal (Apple Silicon + Intel), ad-hoc signed with the
+# app's entitlements (sandbox, network). The generic destination is what makes
+# it universal; without it xcodebuild picks "My Mac" and builds one arch.
 app:
-	$(XCODEBUILD) -configuration Release build
+	$(XCODEBUILD) -configuration Release -destination 'generic/platform=macOS' build
 	codesign --force --deep --options runtime --entitlements ntfyme/ntfyme.entitlements --sign - $(BUILT)
 
 # Replace the installed app. The old app goes to the Trash because macOS
