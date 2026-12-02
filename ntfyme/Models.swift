@@ -43,7 +43,7 @@ struct Subscription: Identifiable, Codable, Hashable, Sendable {
 extension URL {
     // Links in messages come from whoever can publish to the topic;
     // never hand file:// or other apps' custom schemes to NSWorkspace.
-    var isSafeToOpen: Bool {
+    nonisolated var isSafeToOpen: Bool {
         ["http", "https", "mailto"].contains(scheme?.lowercased() ?? "")
     }
 }
@@ -64,7 +64,7 @@ struct NtfyAttachment: Codable, Hashable, Sendable {
 
     // The name is sender-controlled: strip any path so "../x" can't
     // escape the download folder.
-    var safeFileName: String {
+    nonisolated var safeFileName: String {
         let last = (name as NSString).lastPathComponent
         return ["", ".", "..", "/"].contains(last) ? "attachment" : last
     }
