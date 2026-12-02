@@ -136,6 +136,9 @@ final class Store: ObservableObject {
                 if sub.token == nil { sub.token = Keychain.token(for: sub.id) }
                 return sub
             }
+            // didSet doesn't run in init. Persist only to migrate plaintext
+            // tokens: an unconditional write would replace undecodable data with [].
+            if decoded.contains(where: { $0.token != nil }) { persistSubscriptions() }
         }
         if let data = defaults.data(forKey: Keys.messages),
            let decoded = try? JSONDecoder().decode([NtfyMessage].self, from: data) {
@@ -154,10 +157,6 @@ final class Store: ObservableObject {
                 self.lastSeenMessageIDs[subID] = msg.id
             }
         }
-
-        // didSet doesn't run in init: persist once so any plaintext tokens
-        // from older versions move into the Keychain now.
-        persistSubscriptions()
     }
 
     // MARK: - Public API
@@ -183,6 +182,11 @@ final class Store: ObservableObject {
 
     func updateSubscription(_ sub: Subscription) {
         guard let idx = subscriptions.firstIndex(where: { $0.id == sub.id }) else { return }
+        // Delete only when the user cleared a token we had loaded; a nil from
+        // a failed Keychain read must not wipe the stored one.
+        if sub.token == nil, subscriptions[idx].token != nil {
+            Keychain.setToken(nil, for: sub.id)
+        }
         subscriptions[idx] = sub
         startStream(for: sub)
     }
@@ -403,10 +407,11 @@ final class Store: ObservableObject {
 
     private func persistSubscriptions() {
         // Drop a token from the JSON only once the Keychain holds it, so a
-        // Keychain failure can never lose the user's token.
+        // Keychain failure can never lose the user's token. Never deletes:
+        // a nil here may just be a failed read (see updateSubscription).
         let stored = subscriptions.map { sub in
             var sub = sub
-            if Keychain.setToken(sub.token, for: sub.id) { sub.token = nil }
+            if sub.token != nil, Keychain.setToken(sub.token, for: sub.id) { sub.token = nil }
             return sub
         }
         if let data = try? JSONEncoder().encode(stored) {
