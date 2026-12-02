@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AppKit
 import Combine
 import ServiceManagement
 
@@ -156,6 +157,14 @@ final class Store: ObservableObject {
             if let subID = msg.subscriptionID, self.lastSeenMessageIDs[subID] == nil {
                 self.lastSeenMessageIDs[subID] = msg.id
             }
+        }
+
+        // Connections rarely survive sleep; reconnect right away on wake
+        // instead of waiting for the idle timeout to notice.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.restartAll() }
         }
     }
 
@@ -367,7 +376,12 @@ final class Store: ObservableObject {
                 return components.url ?? baseURL
             }()
             var req = URLRequest(url: url)
-            req.timeoutInterval = .infinity
+            // Idle timeout between received bytes, not total duration. ntfy sends
+            // a keepalive every 45 s by default, so silence past this means a dead
+            // connection (sleep, Wi-Fi switch, VPN) that would otherwise look
+            // "connected" forever. The reconnect backfills via ?since=.
+            // shortcut: assumes server keepalive < 120 s; a longer one only causes harmless reconnects.
+            req.timeoutInterval = 120
             if let token, !token.isEmpty {
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             }
