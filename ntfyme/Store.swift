@@ -176,10 +176,6 @@ final class Store: ObservableObject {
         return .partial
     }
 
-    func messages(for subscriptionID: UUID) -> [NtfyMessage] {
-        messages.filter { $0.subscriptionID == subscriptionID }
-    }
-
     func addSubscription(_ sub: Subscription) {
         subscriptions.append(sub)
         startStream(for: sub)

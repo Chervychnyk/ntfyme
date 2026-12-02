@@ -50,3 +50,6 @@ Carthage/Build/
 
 # Claude Code state
 .claude/
+
+# graphify knowledge graph (generated locally)
+graphify-out/

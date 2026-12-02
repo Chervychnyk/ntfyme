@@ -54,6 +54,8 @@ xcodebuild -project ntfyme.xcodeproj -scheme ntfyme -configuration Debug build
 open "$(xcodebuild -project ntfyme.xcodeproj -scheme ntfyme -configuration Debug -showBuildSettings | awk -F' = ' '/ BUILT_PRODUCTS_DIR /{print $2}')/ntfyme.app"
 ```
 
+Run the model checks (token scoping, link allowlist, attachment names, message decoding) with `Tests/run.sh`.
+
 You'll need to substitute the `DEVELOPMENT_TEAM` in `ntfyme.xcodeproj/project.pbxproj` for your own Apple Developer Team ID, or set the target to use a personal team in the Xcode UI.
 
 ## Using it
