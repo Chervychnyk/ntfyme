@@ -1,9 +1,11 @@
 APP := /Applications/ntfyme.app
 DERIVED := build
 BUILT := $(DERIVED)/Build/Products/Release/ntfyme.app
+VERSION := $(shell sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' ntfyme.xcodeproj/project.pbxproj | head -1)
+ZIP := dist/ntfyme-$(VERSION).zip
 XCODEBUILD := xcodebuild -project ntfyme.xcodeproj -scheme ntfyme -derivedDataPath $(DERIVED) CODE_SIGNING_ALLOWED=NO
 
-.PHONY: build test install clean
+.PHONY: build test app install dist clean
 
 # Debug build, unsigned: a quick "does it compile" check.
 build:
@@ -13,11 +15,14 @@ build:
 test:
 	Tests/run.sh
 
-# Release build, ad-hoc sign with the app's entitlements, and replace the installed app.
-# The old app goes to the Trash because macOS App Management blocks overwriting it in place.
-install:
+# Release build, ad-hoc signed with the app's entitlements (sandbox, network).
+app:
 	$(XCODEBUILD) -configuration Release build
 	codesign --force --deep --options runtime --entitlements ntfyme/ntfyme.entitlements --sign - $(BUILT)
+
+# Replace the installed app. The old app goes to the Trash because macOS
+# App Management blocks overwriting it in place.
+install: app
 	-osascript -e 'quit app "ntfyme"'
 	@while pgrep -xq ntfyme; do sleep 0.5; done
 	@if [ -e $(APP) ]; then trash $(APP); fi
@@ -25,5 +30,12 @@ install:
 	codesign --verify --deep $(APP)
 	@echo "Installed $(APP)"
 
+# Zip for sharing (e.g. a GitHub release). ditto keeps the signature intact.
+dist: app
+	mkdir -p dist
+	rm -f $(ZIP)
+	ditto -c -k --keepParent $(BUILT) $(ZIP)
+	@echo "Built $(ZIP)"
+
 clean:
-	rm -rf $(DERIVED)
+	rm -rf $(DERIVED) dist

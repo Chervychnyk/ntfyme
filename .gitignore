@@ -53,3 +53,6 @@ Carthage/Build/
 
 # graphify knowledge graph (generated locally)
 graphify-out/
+
+# make dist output
+dist/
