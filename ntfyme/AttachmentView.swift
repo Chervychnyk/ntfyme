@@ -80,6 +80,14 @@ struct AttachmentView: View {
 
 // MARK: - Auth-aware AsyncImage replacement
 
+// shortcut: in-memory only and whole images are kept; downsample with ImageIO if large photos become common.
+private let imageCache: NSCache<NSURL, NSImage> = {
+    let cache = NSCache<NSURL, NSImage>()
+    cache.countLimit = 100
+    return cache
+}()
+private let maxImageBytes: Int64 = 5 * 1024 * 1024
+
 enum AuthAsyncImagePhase {
     case empty
     case success(Image)
@@ -101,19 +109,33 @@ struct AuthAsyncImage<Content: View>: View {
     private var cacheKey: String { url.absoluteString + "|" + (token ?? "") }
 
     private func load() async {
+        if let cached = imageCache.object(forKey: url as NSURL) {
+            phase = .success(Image(nsImage: cached))
+            return
+        }
         phase = .empty
         var req = URLRequest(url: url)
         if let token, !token.isEmpty {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         do {
-            let (data, response) = try await URLSession.shared.data(for: req)
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                phase = .failure
-                return
-            }
+            // Download off the main thread and stop at the cap: the URL is
+            // sender-controlled and could point at a huge file.
+            let maxBytes = maxImageBytes
+            let image = try await Task.detached { () -> NSImage? in
+                let (bytes, response) = try await URLSession.shared.bytes(for: req)
+                guard (response as? HTTPURLResponse)?.statusCode == 200,
+                      response.expectedContentLength <= maxBytes else { return nil }
+                var data = Data()
+                for try await byte in bytes {
+                    data.append(byte)
+                    if data.count > maxBytes { return nil }
+                }
+                return NSImage(data: data)
+            }.value
             if Task.isCancelled { return }
-            if let nsImage = NSImage(data: data) {
+            if let nsImage = image {
+                imageCache.setObject(nsImage, forKey: url as NSURL)
                 phase = .success(Image(nsImage: nsImage))
             } else {
                 phase = .failure

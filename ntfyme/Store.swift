@@ -191,7 +191,10 @@ final class Store: ObservableObject {
     }
 
     func markAllRead() {
-        for i in messages.indices { messages[i].read = true }
+        // One assignment so didSet persists once, not once per message.
+        var updated = messages
+        for i in updated.indices { updated[i].read = true }
+        messages = updated
     }
 
     func markRead(_ message: NtfyMessage) {
@@ -364,10 +367,11 @@ final class Store: ObservableObject {
                 }
                 onState(.connected)
                 backoff = 1_000_000_000
+                let decoder = JSONDecoder()
                 for try await line in bytes.lines {
                     if Task.isCancelled { break }
                     guard !line.isEmpty, let data = line.data(using: .utf8) else { continue }
-                    guard let msg = try? JSONDecoder().decode(NtfyMessage.self, from: data) else { continue }
+                    guard let msg = try? decoder.decode(NtfyMessage.self, from: data) else { continue }
                     if msg.event == nil || msg.event == "message" {
                         sinceID = msg.id
                         onMessage(msg)

@@ -146,6 +146,9 @@ struct NtfyMessage: Identifiable, Codable, Hashable, Sendable {
         return PriorityLevel(rawValue: priority) ?? .normal
     }
 
+    // Built once: creating an NSDataDetector is slow and this runs on every redraw.
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
     // Body with autodetected URLs marked as `.link` so SwiftUI's
     // Text(AttributedString) renders them tappable.
     var displayBodyAttributed: AttributedString {
@@ -153,7 +156,7 @@ struct NtfyMessage: Identifiable, Codable, Hashable, Sendable {
         guard !body.isEmpty else { return AttributedString() }
         let mutable = NSMutableAttributedString(string: body)
         let range = NSRange(location: 0, length: (body as NSString).length)
-        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
+        if let detector = Self.linkDetector {
             detector.enumerateMatches(in: body, range: range) { match, _, _ in
                 guard let match, let url = match.url, url.isSafeToOpen else { return }
                 mutable.addAttribute(.link, value: url, range: match.range)
