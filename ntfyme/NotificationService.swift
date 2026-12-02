@@ -2,6 +2,10 @@ import Foundation
 import UserNotifications
 import AppKit
 import AVFoundation
+import os
+
+// View with: log stream --predicate 'subsystem == "<bundle id>" AND category == "notifications"'
+private nonisolated let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ntfyme", category: "notifications")
 
 @MainActor
 final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
@@ -15,11 +19,16 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     func requestAuthorizationIfNeeded() async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
-        switch settings.authorizationStatus {
-        case .notDetermined:
-            _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
-        default:
-            break
+        let status = ["notDetermined", "denied", "authorized", "provisional", "ephemeral"]
+        let style = ["none", "banners", "alerts"]
+        let s = settings.authorizationStatus.rawValue, a = settings.alertStyle.rawValue
+        log.notice("Notification permission: \(s < status.count ? status[s] : "\(s)", privacy: .public), alert style: \(a < style.count ? style[a] : "\(a)", privacy: .public)")
+        guard settings.authorizationStatus == .notDetermined else { return }
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+            log.notice("Notification permission request answered: granted=\(granted, privacy: .public)")
+        } catch {
+            log.error("Notification permission request failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -54,7 +63,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             content: content,
             trigger: nil
         )
-        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+        let id = msg.id
+        UNUserNotificationCenter.current().add(request) { error in
+            // Message content stays out of the log; the id is enough to correlate.
+            if let error {
+                log.error("Posting notification \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     func previewSound(named name: String) {
