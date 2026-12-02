@@ -242,9 +242,10 @@ struct GeneralSettingsView: View {
         // on most Tahoe builds but silently falls through to the
         // section header on others, which is still where the user
         // needs to be.
+        let id = Bundle.main.bundleIdentifier ?? ""
         let urls = [
-            "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.toepper.rocks.ntfyme",
-            "x-apple.systempreferences:com.apple.preference.notifications?id=com.toepper.rocks.ntfyme",
+            "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)",
+            "x-apple.systempreferences:com.apple.preference.notifications?id=\(id)",
             "x-apple.systempreferences:com.apple.preference.notifications"
         ]
         for raw in urls {

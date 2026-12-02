@@ -10,7 +10,7 @@ Copy/paste-ready content for App Store Connect. Character limits noted next to e
 | --- | --- |
 | **Name** (30) | ntfyme |
 | **Subtitle** (30) | Notifications from ntfy |
-| **Bundle ID** | `com.toepper.rocks.ntfyme` |
+| **Bundle ID** | `com.themindstudios.ntfyme` |
 | **SKU** | `ntfyme-macos` |
 | **Primary Category** | Utilities |
 | **Secondary Category** | Developer Tools |
