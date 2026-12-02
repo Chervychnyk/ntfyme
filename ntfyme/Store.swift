@@ -129,7 +129,13 @@ final class Store: ObservableObject {
 
         if let data = defaults.data(forKey: Keys.subscriptions),
            let decoded = try? JSONDecoder().decode([Subscription].self, from: data) {
-            self.subscriptions = decoded
+            // Tokens live in the Keychain; a token still in the JSON is a
+            // pre-Keychain save and moves over in persistSubscriptions().
+            self.subscriptions = decoded.map { sub in
+                var sub = sub
+                if sub.token == nil { sub.token = Keychain.token(for: sub.id) }
+                return sub
+            }
         }
         if let data = defaults.data(forKey: Keys.messages),
            let decoded = try? JSONDecoder().decode([NtfyMessage].self, from: data) {
@@ -148,6 +154,10 @@ final class Store: ObservableObject {
                 self.lastSeenMessageIDs[subID] = msg.id
             }
         }
+
+        // didSet doesn't run in init: persist once so any plaintext tokens
+        // from older versions move into the Keychain now.
+        persistSubscriptions()
     }
 
     // MARK: - Public API
@@ -184,6 +194,7 @@ final class Store: ObservableObject {
     func removeSubscription(_ sub: Subscription) {
         tasks[sub.id]?.cancel()
         tasks.removeValue(forKey: sub.id)
+        Keychain.setToken(nil, for: sub.id)
         subscriptions.removeAll { $0.id == sub.id }
         messages.removeAll { $0.subscriptionID == sub.id }
         connectionStates.removeValue(forKey: sub.id)
@@ -395,7 +406,14 @@ final class Store: ObservableObject {
     // MARK: - Persistence
 
     private func persistSubscriptions() {
-        if let data = try? JSONEncoder().encode(subscriptions) {
+        // Drop a token from the JSON only once the Keychain holds it, so a
+        // Keychain failure can never lose the user's token.
+        let stored = subscriptions.map { sub in
+            var sub = sub
+            if Keychain.setToken(sub.token, for: sub.id) { sub.token = nil }
+            return sub
+        }
+        if let data = try? JSONEncoder().encode(stored) {
             UserDefaults.standard.set(data, forKey: Keys.subscriptions)
         }
     }
