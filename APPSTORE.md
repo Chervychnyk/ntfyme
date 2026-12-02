@@ -83,6 +83,19 @@ ntfy,notification,notifications,push,menubar,statusbar,alerts,webhook,pubsub,sel
 ASCII-only.
 
 ```
+1.0.3
+
+- More reliable delivery: dropped connections are detected within two
+  minutes and reconnect immediately after the Mac wakes from sleep
+- Messages missed while offline are added to history without a burst of
+  notifications
+- Access tokens are now stored in the Keychain
+- Access tokens are only sent to your own ntfy server
+- Links and attachments from messages only open web and mail addresses
+- Faster history and attachment previews
+```
+
+```
 1.0
 
 First release of ntfyme.
