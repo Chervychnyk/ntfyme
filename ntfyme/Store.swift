@@ -283,8 +283,8 @@ final class Store: ObservableObject {
                 defaultServer: serverDefault,
                 token: token,
                 initialSince: initialSince,
-                onMessage: { msg in
-                    Task { @MainActor [weak self] in self?.receive(msg, subID: subID) }
+                onMessage: { msg, replayed in
+                    Task { @MainActor [weak self] in self?.receive(msg, subID: subID, replayed: replayed) }
                 },
                 onState: { state in
                     Task { @MainActor [weak self] in
@@ -299,7 +299,7 @@ final class Store: ObservableObject {
     }
 
     @MainActor
-    private func receive(_ msg: NtfyMessage, subID: UUID) {
+    private func receive(_ msg: NtfyMessage, subID: UUID, replayed: Bool) {
         var tagged = msg
         tagged.subscriptionID = subID
         tagged.read = false
@@ -315,7 +315,8 @@ final class Store: ObservableObject {
             isNew = true
         }
         lastSeenMessageIDs[subID] = tagged.id
-        if isNew, !notificationsPaused {
+        // Backfilled messages go into history silently, as the README promises.
+        if isNew, !replayed, !notificationsPaused {
             NotificationService.shared.deliver(tagged)
         }
     }
@@ -327,7 +328,7 @@ final class Store: ObservableObject {
         defaultServer: String,
         token: String?,
         initialSince: String?,
-        onMessage: @Sendable @escaping (NtfyMessage) -> Void,
+        onMessage: @Sendable @escaping (_ message: NtfyMessage, _ replayed: Bool) -> Void,
         onState: @Sendable @escaping (ConnectionState) -> Void
     ) async {
         var backoff: UInt64 = 1_000_000_000
@@ -360,6 +361,10 @@ final class Store: ObservableObject {
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             }
             onState(.connecting)
+            // ntfy sends the `since` backlog first with no marker, so anything
+            // older than this request counts as replayed.
+            // shortcut: relies on server and Mac clocks agreeing within 10 s; revisit if users report missing banners.
+            let replayCutoff = sinceID == nil ? Int.min : Int(Date().timeIntervalSince1970) - 10
             do {
                 let (bytes, response) = try await URLSession.shared.bytes(for: req)
                 if let http = response as? HTTPURLResponse, http.statusCode != 200 {
@@ -374,7 +379,7 @@ final class Store: ObservableObject {
                     guard let msg = try? decoder.decode(NtfyMessage.self, from: data) else { continue }
                     if msg.event == nil || msg.event == "message" {
                         sinceID = msg.id
-                        onMessage(msg)
+                        onMessage(msg, msg.time < replayCutoff)
                     }
                 }
             } catch {
